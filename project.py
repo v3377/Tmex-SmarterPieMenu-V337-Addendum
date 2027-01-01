@@ -11,8 +11,8 @@ import zipfile
 import zlib
 
 ROOT = Path(__file__).resolve().parent
-NAME = 'Tmex-SmarterPieMenu.package'
-PACKAGE = ROOT.parent / "TwistedMexi's Smarter Pie Menu v2.0 Official" / NAME
+NAME = 'Tmex-SmarterPieMenu-V337-Addendum.package'
+PACKAGE = ROOT.parent / "TwistedMexi's Smarter Pie Menu v2.0 Official" / "Tmex-SmarterPieMenu.package"
 ORIGINAL = '1a6f66323a5e96fc9896428a7a6a9e792576402c1f9748aeaa361934f69b37c3'
 FFDEC = 'f9ae9be3a88d821b18ba26eec6c552ddd1e6fbb7943b9af833379d1bcbdebc20'
 SRC = ROOT / 'src/scripts'

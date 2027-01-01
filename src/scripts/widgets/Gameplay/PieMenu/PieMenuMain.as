@@ -134,6 +134,8 @@ package widgets.Gameplay.PieMenu
             addEventListener(PieMenuEvent.MENU_CANCELLED,OnMenuCancelled,false,0,true);
             AddMessageListener("OpenPieMenuWithObjectId",OnOpenPieMenu);
          }
+         this.refreshTimeout.addEventListener(TimerEvent.TIMER_COMPLETE,this.RefreshExpired,false,0,true);
+         this.reopenTimer.addEventListener(TimerEvent.TIMER_COMPLETE,this.RequestFreshMenu,false,0,true);
          this.mcMenu.btnSettings.addEventListener(PushButtonEvent.CLICK,this.OnSettingsButtonClick,false,0,true);
          AddMessageListener("PieMenuCreate",this.HandlePieMenuCreate,InteractionMenuData);
          AddMessageListener("SimActivated",this.HandleSimChanged);
@@ -168,6 +170,7 @@ package widgets.Gameplay.PieMenu
       
       override public function Unload() : void
       {
+         this.StopPendingRefresh();
          if(this.mcMenu.visible)
          {
             CommunicationManager.SendMessage("HidePieMenu",null);
@@ -191,6 +194,17 @@ package widgets.Gameplay.PieMenu
       
       override public function Hide(param1:Object = null) : void
       {
+         if(this.reopenAfterHide)
+         {
+            // Complete the game's selection lifecycle without tearing down the display.
+            this.reopenAfterHide = false;
+            CommunicationManager.SendUIMessage("ClosePieMenu",param1);
+            this.reopenTimer.reset();
+            this.reopenTimer.start();
+            return;
+         }
+         this.CancelReopen();
+         this.freshChoices = null;
          this.mSubmitTimer.reset();
          var _temp_1:* = this.mcInput;
          this.mcInput.text = "";
@@ -225,6 +239,15 @@ package widgets.Gameplay.PieMenu
       
       override public function Show(param1:Object = null) : void
       {
+         if(this.resumeDisplay)
+         {
+            this.resumeDisplay = false;
+            this.refreshTimeout.reset();
+            this.mcMenu.visible = true;
+            this.mcMenu.queueBusy = false;
+            this.TMFocusPieSearch(null);
+            return;
+         }
          this.mcInput.focusable = true;
          this.mcInput.focused = 0;
          if(SystemUtils.UsingController && NavManager.Instance.CurrentWidgetName != WidgetName)
@@ -255,6 +278,7 @@ package widgets.Gameplay.PieMenu
       
       protected function HandleSimChanged(param1:Object) : void
       {
+         this.StopPendingRefresh();
          if(this.mcMenu.visible)
          {
             CommunicationManager.SendMessage("HidePieMenu",null);
@@ -267,6 +291,7 @@ package widgets.Gameplay.PieMenu
       
       protected function HandleWorldPickDown(param1:Object) : void
       {
+         this.StopPendingRefresh();
          var _loc2_:WorldPickResult = new WorldPickResult(param1);
          if(this.mcMenu.visible && _loc2_.pickType != PieMenuConstants.PICK_OBJECT && _loc2_.pickType != PieMenuConstants.PICK_SIM)
          {
@@ -307,9 +332,10 @@ package widgets.Gameplay.PieMenu
             _loc5_ = ++this.mLastInteractionRequestId;
          }
          this.isInventoryRequest = false;
+         this.choiceArgs = [this.mPickResults.objectId,this.mPickResults.pickType,this.mPickResults.worldPosX,this.mPickResults.worldPosY,this.mPickResults.worldPosZ,this.mPickResults.lotId,this.mPickResults.level,_loc2_,_loc3_,_loc4_,_loc5_,0,0,this.mPickResults.bHasGoHere];
          CommunicationManager.CallGameService("PostServerCommand",{
             "command":"interactions.choices",
-            "commandArgs":[this.mPickResults.objectId,this.mPickResults.pickType,this.mPickResults.worldPosX,this.mPickResults.worldPosY,this.mPickResults.worldPosZ,this.mPickResults.lotId,this.mPickResults.level,_loc2_,_loc3_,_loc4_,_loc5_,0,0,this.mPickResults.bHasGoHere]
+            "commandArgs":this.choiceArgs
          });
       }
       
@@ -322,12 +348,39 @@ package widgets.Gameplay.PieMenu
       {
          if(param1)
          {
+            this.StopPendingRefresh();
             CommunicationManager.SendMessage("HidePieMenu",null);
          }
       }
       
       protected function HandlePieMenuCreate(param1:InteractionMenuData) : void
       {
+         if(param1.client_reference_id != this.mLastInteractionRequestId)
+         {
+            return;
+         }
+         if(this.reopenRequest != 0 && this.reopenRequest == param1.client_reference_id)
+         {
+            this.reopenRequest = 0;
+            if(param1.disabled_tooltip || !param1.items || param1.items.length == 0 || param1.sim != this.mMenuData.sim)
+            {
+               this.Hide();
+               return;
+            }
+            // Leave the displayed tree, history, position and search results intact.
+            this.freshChoices = param1;
+            this.resumeDisplay = true;
+            CommunicationManager.SendMessage("ShowPieMenu",{
+               "objectId":this.mPickResults.objectId,
+               "lotId":this.mPickResults.lotId
+            });
+            return;
+         }
+         if(this.freshChoices && param1.client_reference_id == this.freshChoices.client_reference_id)
+         {
+            return;
+         }
+         this.freshChoices = null;
          this.lastPieMessage = param1;
          this.lastItems = param1.items;
          var _loc7_:FlyAwayText = null;
@@ -352,10 +405,6 @@ package widgets.Gameplay.PieMenu
             return;
          }
          this.tmLastInteractionRequestId = this.mLastInteractionRequestId;
-         if(param1.client_reference_id != this.mLastInteractionRequestId)
-         {
-            return;
-         }
          this.mMenuData = param1;
          var _loc4_:PieMenuBase = this.mcMenu;
          if(this.mbShiftOnPickup)
@@ -537,6 +586,95 @@ package widgets.Gameplay.PieMenu
          }
       }
       
+      protected function SubmitInteraction(item:InteractionMenuItem) : void
+      {
+         var choices:InteractionMenuData = this.freshChoices ? this.freshChoices : this.mMenuData;
+         CommunicationManager.CallGameService("PostServerCommand",{
+            "command":"interactions.select",
+            "commandArgs":[item.id,choices.server_reference_id]
+         });
+      }
+
+      private var choiceArgs:Array;
+      private var reopenTimer:Timer = new Timer(120,1);
+      private var reopenAfterHide:Boolean = false;
+      private var reopenRequest:uint = 0;
+      private var freshChoices:InteractionMenuData;
+      private var resumeDisplay:Boolean = false;
+      private var refreshTimeout:Timer = new Timer(5000,1);
+
+      private function RefreshExpired(event:TimerEvent) : void
+      {
+         if(this.mcMenu.queueBusy)
+         {
+            this.StopPendingRefresh();
+         }
+      }
+
+      private function ResolveChoice(displayed:InteractionMenuItem) : InteractionMenuItem
+      {
+         if(!this.freshChoices)
+         {
+            return displayed;
+         }
+         var match:InteractionMenuItem = null;
+         for each(var candidate:InteractionMenuItem in this.freshChoices.items)
+         {
+            if(candidate.affordance_id == displayed.affordance_id &&
+               String(candidate.target_ids) == String(displayed.target_ids) &&
+               candidate.loc_string.toString() == displayed.loc_string.toString())
+            {
+               // IDs are scoped to one response. Never guess between duplicates.
+               if(match || candidate.bDisabled)
+               {
+                  return null;
+               }
+               match = candidate;
+            }
+         }
+         return match;
+      }
+
+      private function StopPendingRefresh() : void
+      {
+         if(this.mcMenu.queueBusy)
+         {
+            this.reopenAfterHide = false;
+            this.Hide();
+         }
+      }
+
+      private function CancelReopen() : void
+      {
+         this.refreshTimeout.reset();
+         this.resumeDisplay = false;
+         this.reopenTimer.reset();
+         this.reopenAfterHide = false;
+         if(this.reopenRequest != 0)
+         {
+            ++this.mLastInteractionRequestId;
+            this.reopenRequest = 0;
+         }
+      }
+
+      private function RequestFreshMenu(event:TimerEvent) : void
+      {
+         if(!this.mcMenu.queueBusy || !this.choiceArgs || this.choiceArgs[10] != this.mLastInteractionRequestId)
+         {
+            return;
+         }
+         this.reopenRequest = ++this.mLastInteractionRequestId;
+         if(this.reopenRequest == 0)
+         {
+            this.reopenRequest = ++this.mLastInteractionRequestId;
+         }
+         this.choiceArgs[10] = this.reopenRequest;
+         CommunicationManager.CallGameService("PostServerCommand",{
+            "command":"interactions.choices",
+            "commandArgs":this.choiceArgs
+         });
+      }
+
       protected function OnOptionSelected(param1:PieMenuEvent) : void
       {
          var _loc2_:InteractionMenuItem = param1.data as InteractionMenuItem;
@@ -544,10 +682,23 @@ package widgets.Gameplay.PieMenu
          {
             return;
          }
-         CommunicationManager.CallGameService("PostServerCommand",{
-            "command":"interactions.select",
-            "commandArgs":[_loc2_.id,this.mMenuData.server_reference_id]
-         });
+         _loc2_ = this.ResolveChoice(_loc2_);
+         if(!_loc2_)
+         {
+            if(!this.mcMenu.queueSelection)
+            {
+               CommunicationManager.SendMessage("HidePieMenu",null);
+            }
+            return;
+         }
+         if(this.mcMenu.queueSelection && this.choiceArgs && this.choiceArgs[10] == this.mLastInteractionRequestId && !this.mPickResults.mObjectInventoryId)
+         {
+            this.mcMenu.queueBusy = true;
+            this.reopenAfterHide = true;
+            this.refreshTimeout.reset();
+            this.refreshTimeout.start();
+         }
+         this.SubmitInteraction(_loc2_);
          CommunicationManager.SendMessage("HidePieMenu",{"isOptionSelected":true});
          if(this.mPickResults.mObjectInventoryId)
          {
@@ -588,11 +739,13 @@ package widgets.Gameplay.PieMenu
       
       protected function OnOpenPieMenu(param1:Object) : void
       {
+         this.StopPendingRefresh();
          var _loc2_:uint = ++this.mLastInteractionRequestId;
          if(_loc2_ == 0)
          {
             _loc2_ = ++this.mLastInteractionRequestId;
          }
+         this.choiceArgs = null;
          this.isInventoryRequest = true;
          var _loc3_:String = param1["objectId"] as String;
          _loc3_ = _loc3_ ? _loc3_ : "0";
@@ -625,6 +778,7 @@ package widgets.Gameplay.PieMenu
       
       protected function HandleEscapeKey() : Boolean
       {
+         this.StopPendingRefresh();
          CommunicationManager.SendMessage("HidePieMenu",null);
          return false;
       }
@@ -657,6 +811,7 @@ package widgets.Gameplay.PieMenu
          var _loc2_:MouseEventEx = param1 as MouseEventEx;
          if(Boolean(_loc2_) && (_loc2_.buttonIdx == MouseEventEx.RIGHT_BUTTON || _loc2_.buttonIdx == MouseEventEx.MIDDLE_BUTTON))
          {
+            this.StopPendingRefresh();
             CommunicationManager.SendMessage("HidePieMenu",null);
          }
       }
@@ -837,11 +992,7 @@ package widgets.Gameplay.PieMenu
             _loc4_.y = _loc8_.y;
             this.isInventoryRequest = false;
          }
-         else
-         {
-            _loc4_.x = InputUtils.sMouseX - LayoutAPI.ScreenMargin.x;
-            _loc4_.y = InputUtils.sMouseY - LayoutAPI.ScreenMargin.y;
-         }
+         // Filtering should retain the current screen anchor.
          var _loc5_:PieMenuButtonData = new PieMenuButtonData();
          var _loc6_:Boolean = !this.mbSocialMenuDisabled && !this.mbShiftOnPickup && !param2.supress_social_front_page;
          if(_loc10_)
@@ -936,6 +1087,12 @@ package widgets.Gameplay.PieMenu
       
       public function OnSubmitTimerComplete(param1:TimerEvent) : void
       {
+         if(this.mcMenu.queueBusy)
+         {
+            this.mSubmitTimer.reset();
+            this.mSubmitTimer.start();
+            return;
+         }
          this.mcInput.focused = 0;
          this.HandlePieMenuSearch(this.mcInput.text,this.lastPieMessage);
       }

@@ -11,6 +11,7 @@ package widgets.Gameplay.PieMenu
    import flash.text.TextFieldAutoSize;
    import gamedata.Gameplay.InteractionMenu.InteractionCategory;
    import gamedata.Gameplay.InteractionMenu.InteractionMenuData;
+   import gamedata.Gameplay.InteractionMenu.InteractionMenuItem;
    import gamedata.Gameplay.PieMenu.PieMenuButtonData;
    import olympus.controls.GUIComponent;
    import olympus.core.cursors.Cursors;
@@ -106,6 +107,8 @@ package widgets.Gameplay.PieMenu
       
       public var txtSearchLabel:TextField;
       
+      public var queueBusy:Boolean = false;
+      public var queueSelection:Boolean = false;
       public var buttonCount:int = 0;
       
       public var btnSettings:IconButton;
@@ -207,6 +210,8 @@ package widgets.Gameplay.PieMenu
       
       public function CloseCurrentMenu() : void
       {
+         this.queueBusy = false;
+         this.queueSelection = false;
          this.HideOptions();
          this.visible = false;
          mouseChildren = mouseEnabled = false;
@@ -224,6 +229,9 @@ package widgets.Gameplay.PieMenu
             _loc4_.visible = false;
             if(!SystemUtils.UsingController)
             {
+               // Read raw buttons before the standard left-only PRESS filter.
+               _loc4_.addEventListener(MouseEvent.MOUSE_DOWN,this.OnQueuePress,false,10,true);
+               _loc4_.addEventListener("middleMouseDown",this.OnQueuePress,false,10,true);
                _loc4_.addEventListener(PushButtonEvent.PRESS,this.OnPieMenuButtonClick,false,0,true);
             }
             else
@@ -252,6 +260,9 @@ package widgets.Gameplay.PieMenu
             _loc3_.addEventListener(MouseEvent.ROLL_OVER,this.OnMouseMoveOnHitArea,false,0,true);
             _loc3_.addEventListener(MouseEvent.MOUSE_MOVE,this.OnMouseMoveOnHitArea,false,0,true);
             _loc3_.addEventListener(MouseEvent.ROLL_OUT,this.OnMouseOutOnHitArea,false,0,true);
+            // Catch wheel presses before the radial area forwards a synthetic left press.
+            _loc3_.addEventListener(MouseEvent.MOUSE_DOWN,this.OnQueuePress,false,10,true);
+            _loc3_.addEventListener("middleMouseDown",this.OnQueuePress,false,10,true);
             _loc3_.addEventListener(MouseEvent.MOUSE_DOWN,this.OnMouseUpOnHitArea,false,0,true);
          }
       }
@@ -316,10 +327,55 @@ package widgets.Gameplay.PieMenu
          this.mcBackground.visible = false;
       }
       
+      protected function OnQueuePress(event:MouseEvent) : void
+      {
+         var mouse:MouseEventEx = event as MouseEventEx;
+         if(event.type != "middleMouseDown" && (!mouse || mouse.buttonIdx != MouseEventEx.MIDDLE_BUTTON))
+         {
+            return;
+         }
+         if(SystemUtils.UsingController)
+         {
+            return;
+         }
+         var button:PieMenuButton = event.currentTarget as PieMenuButton;
+         if(event.currentTarget == this.mcWedgeHitArea)
+         {
+            if(this.mCloseMenuOnCenterClick)
+            {
+               return;
+            }
+            button = this.GetCurrentMouseOverButton();
+         }
+         if(!button || !button.visible)
+         {
+            return;
+         }
+         // The stage normally dismisses the menu on middle-down.
+         event.stopImmediatePropagation();
+         if(this.mbAnimatingOut || this.queueBusy || !button.enabled)
+         {
+            return;
+         }
+         var data:PieMenuButtonData = button.GetButtonData();
+         if(data && data.data is InteractionMenuItem && !InteractionMenuItem(data.data).bDisabled)
+         {
+            this.QueueButton(button,data);
+         }
+      }
+
+      private function QueueButton(button:PieMenuButton, data:PieMenuButtonData) : void
+      {
+         this.queueSelection = true;
+         button.TooltipExt.Clear(true);
+         dispatchEvent(PieMenuEvent.OptionSelected(data.data));
+         this.queueSelection = false;
+      }
+
       protected function OnPieMenuButtonClick(param1:PushButtonEvent) : void
       {
          var _loc7_:Object = null;
-         if(this.mbAnimatingOut)
+         if(this.mbAnimatingOut || this.queueBusy)
          {
             return;
          }
@@ -822,7 +878,7 @@ package widgets.Gameplay.PieMenu
       
       public function TMSelectSingleOption(param1:Object) : void
       {
-         if(this.buttonCount == 1)
+         if(!this.queueBusy && this.buttonCount == 1)
          {
             var _loc2_:* = this.mButtons[0];
             _loc2_ = _loc2_.GetButtonData();

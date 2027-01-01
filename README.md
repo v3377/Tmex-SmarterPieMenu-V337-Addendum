@@ -1,4 +1,6 @@
-# Smarter Pie Menu v2.0 working project
+# Tmex-SmarterPieMenu-V337-Addendum
+
+Based on TwistedMexi’s Smarter Pie Menu v2.0.
 
 The extraction is complete. Keep the original package in its sibling folder. The builder checks its SHA-256 and uses it as the template for every build. The files are decompiled ActionScript 3, with generated variable names and no original comments or authoring project. Many classes are bundled game and UI dependencies.
 
@@ -14,7 +16,7 @@ Open [PieMenuMain.as](src/scripts/widgets/Gameplay/PieMenu/PieMenuMain.as). For 
 
     python3 project.py build
 
-The output is dist/Tmex-SmarterPieMenu.package. Only use the output after a successful build. Check the re-decompiled changed classes in build/review against your edits. That folder may contain files from earlier builds. The compiler can rename locals or change semantics. Test in game with only one copy of this UI override installed. Check opening a pie menu, typing a partial match, clearing it, entering a category, going back and closing the menu. Keep the original outside Mods for rollback.
+The output is `dist/Tmex-SmarterPieMenu-V337-Addendum.package`. Only use the output after a successful build. Check the re-decompiled changed classes in build/review against your edits. That folder may contain files from earlier builds. The compiler can rename locals or change semantics. Test in game with only one copy of this UI override installed. Check opening a pie menu, typing a partial match, clearing it, entering a category, going back and closing the menu. Keep the original outside Mods for rollback.
 
 ## Where to edit
 
