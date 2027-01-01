@@ -691,7 +691,9 @@ package widgets.Gameplay.PieMenu
             }
             return;
          }
-         if(this.mcMenu.queueSelection && this.choiceArgs && this.choiceArgs[10] == this.mLastInteractionRequestId && !this.mPickResults.mObjectInventoryId)
+         // HidePieMenu may synchronously reset selection state. Remember the click first.
+         var keepOpen:Boolean = this.mcMenu.queueSelection && this.choiceArgs != null && this.choiceArgs[10] == this.mLastInteractionRequestId;
+         if(keepOpen)
          {
             this.mcMenu.queueBusy = true;
             this.reopenAfterHide = true;
@@ -700,7 +702,7 @@ package widgets.Gameplay.PieMenu
          }
          this.SubmitInteraction(_loc2_);
          CommunicationManager.SendMessage("HidePieMenu",{"isOptionSelected":true});
-         if(this.mPickResults.mObjectInventoryId)
+         if(!keepOpen && this.mPickResults.mObjectInventoryId)
          {
             CommunicationManager.CallUIService("CloseObjectInventory",{});
          }
@@ -745,7 +747,6 @@ package widgets.Gameplay.PieMenu
          {
             _loc2_ = ++this.mLastInteractionRequestId;
          }
-         this.choiceArgs = null;
          this.isInventoryRequest = true;
          var _loc3_:String = param1["objectId"] as String;
          _loc3_ = _loc3_ ? _loc3_ : "0";
@@ -763,8 +764,10 @@ package widgets.Gameplay.PieMenu
             _loc6_ = param1.inventoryObjectId;
             this.mPickResults.mObjectInventoryId = _loc6_;
          }
-         var _loc7_:int = 0;
          var _loc8_:Array = [_loc3_,_loc5_,0,0,0,0,0,0,0,0,_loc2_,_loc6_,0,false];
+         // Personal items have a null inventoryObjectId. Other panels share this entry point.
+         // Keep the original item and container IDs, changing only the request ID on refresh.
+         this.choiceArgs = _loc5_ == PieMenuConstants.PICK_OBJECT && _loc3_ != "0" && ("inventoryObjectId" in param1) ? _loc8_ : null;
          CommunicationManager.CallGameService("PostServerCommand",{
             "command":"interactions.choices",
             "commandArgs":_loc8_

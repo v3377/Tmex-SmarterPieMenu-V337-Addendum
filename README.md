@@ -8,7 +8,7 @@ The extraction is complete. Keep the original package in its sibling folder. The
 
 Press the mouse wheel on an enabled interaction to queue it while keeping the menu, subgroup and search visible. Left-click to finish normally. Right-click or Escape dismisses the menu. The package works on its own. Search has no reserved diagnostic or queue shortcuts.
 
-The menu briefly ignores selections while refreshing available actions. If the game no longer offers a unique match, the middle-click is ignored. Open the menu again to see updated choices. Inventory selections still use the standard close behavior.
+The menu briefly ignores selections while refreshing available actions. If the game no longer offers a unique match, the middle-click is ignored. Open the menu again to see updated choices. Middle-click also requests fresh actions for items in a Sim’s inventory or an open container. Each refresh targets the same item. If the item is consumed or moved, the menu may close. A normal left-click retains the usual closing behavior.
 
 ## Make a change
 
