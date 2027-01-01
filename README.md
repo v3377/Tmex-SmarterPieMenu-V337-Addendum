@@ -1,6 +1,6 @@
 # Tmex-SmarterPieMenu-V337-Addendum
 
-Based on TwistedMexi’s Smarter Pie Menu v2.0.
+Based on [Smarter Pie Menu v2.0](https://www.patreon.com/posts/smarter-pie-menu-83099506) for The Sims 4 by [TwistedMexi](https://www.patreon.com/TwistedMexi).
 
 The extraction is complete. Keep the original package in its sibling folder. The builder checks its SHA-256 and uses it as the template for every build. The files are decompiled ActionScript 3, with generated variable names and no original comments or authoring project. Many classes are bundled game and UI dependencies.
 
