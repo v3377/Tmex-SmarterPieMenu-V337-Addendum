@@ -1,6 +1,19 @@
 # Shift-click input investigation
 
-Q5 validated the queue and menu refresh with qq. The remaining question is whether a click inside an open pie exposes the current Shift state.
+The tested input paths did not reliably report Shift while clicking inside an open pie menu. The released package uses [middle-click queueing](QUEUEING.md). The following shortcuts and indicators belonged to experimental builds only.
+
+## Early input tests
+
+- **Q1–Q2** tracked Shift on the stage and forwarded the radial area’s modifier to its synthetic mouse event. The Q2 label appeared, but the Shift indicator did not.
+- **Q3–Q5** added left and right Shift key codes and tested queueing independently with `qq`.
+- **Q6** checked keyboard events, mouse movement, and the game shortcut manager. The shortcut callback had no release flag, so the experiment limited it to one selection or 1.5 seconds. None of the indicators appeared.
+- **Q7** explored an optional [Windows Shift relay](../shift-helper/README.md). This experiment required an external process and was dropped when development returned to a package-only approach.
+
+## Search field input
+
+`PieMenuMain.Initialize` binds `KEY_DOWN` to `OnKeySpam` and `KEY_UP` to `OnKeyPress` on the search text field. Always On mode focuses the field automatically. Manual activation registers T or Enter through `InputActionManager`. The text field updates on `CHANGE`, and the key-up handler reads the resulting text and starts a 260 ms filtering timer.
+
+The Q7.1 `qk` probe showed down and up codes and the Shift flag. Q8 added mouse-down (D), button press (B), focus change (F), mouse-up (U), and click (C). A plus meant Shift was reported and a minus meant it was absent.
 
 ## Evidence
 
@@ -9,20 +22,20 @@ Q5 validated the queue and menu refresh with qq. The remaining question is wheth
 - The follow-up qk test with Shift+A followed by clicks before and after releasing Shift did not yield a usable Shift signal. Typing a shifted letter first does not solve click detection.
 - [ActionScript KeyboardEvent](https://airsdk.dev/reference/actionscript/3.0/flash/events/KeyboardEvent.html#shiftKey) and [MouseEvent](https://airsdk.dev/reference/actionscript/3.0/flash/events/MouseEvent.html#shiftKey) each expose shiftKey on the individual event. [Keyboard](https://airsdk.dev/reference/actionscript/3.0/flash/ui/Keyboard.html) has no documented general key-state polling method. The common [event-backed approach](https://stackoverflow.com/questions/2613196/check-keyboard-state-without-using-keyboardevent-in-as3) requires both press and release.
 - Autodesk's [Scaleform integration guide](https://help.autodesk.com/cloudhelp/ENU/Scaleform-Help/scaleform_help/integration_tutorial/integration_game_engine/integration_processing.html) describes forwarding Shift with a keyboard event. The [native mouse event](https://help.autodesk.com/cloudhelp/ENU/Scaleform-Help/cpp_ref/00965.html) lists no keyboard modifier member. [MouseEventEx](https://help.autodesk.com/cloudhelp/ENU/Scaleform-Help/scaleform_help/as3_reference/mouseeventx_extensions.html) adds cursor, nesting and button indices. This is consistent with the observations. The documentation does not establish how the Sims 4 engine implements every input path.
-- [InputDelegate.as](src/scripts/scaleform/clik/managers/InputDelegate.as) populates keyHash via stage key events. A last-seen Shift flag from a letter can remain true after release, and there may be no letter event before a click.
-- [PieMenuMain.as](src/scripts/widgets/Gameplay/PieMenu/PieMenuMain.as) reads modShift from WorldPickUpEvent when opening the menu. That sample predates any change to Shift while navigating the menu. Using it for a later selection would also conflate opening the cheat menu with queueing.
+- [InputDelegate.as](../src/scripts/scaleform/clik/managers/InputDelegate.as) populates keyHash via stage key events. A last-seen Shift flag from a letter can remain true after release, and there may be no letter event before a click.
+- [PieMenuMain.as](../src/scripts/widgets/Gameplay/PieMenu/PieMenuMain.as) reads modShift from WorldPickUpEvent when opening the menu. That sample predates any change to Shift while navigating the menu. Using it for a later selection would also conflate opening the cheat menu with queueing.
 
-A scan of the 618 scripts found 468 distinct literal names passed to CallGameService, CallUIService, AddMessageListener and RegisterServiceHandler. None identified a live modifier query. [LiveDragManager](src/scripts/olympus/core/LiveDragManager.as) reads isOverUI from MouseFocusChanged, and [NavManager](src/scripts/olympus/gamepad/NavManager.as) handles ShouldSendMouseLeftClick for navigation. These are examples of consumers, not a complete list of services implemented by the game.
+A scan of the 618 scripts found 468 distinct literal names passed to CallGameService, CallUIService, AddMessageListener and RegisterServiceHandler. None identified a live modifier query. [LiveDragManager](../src/scripts/olympus/core/LiveDragManager.as) reads isOverUI from MouseFocusChanged, and [NavManager](../src/scripts/olympus/gamepad/NavManager.as) handles ShouldSendMouseLeftClick for navigation. These are examples of consumers, not a complete list of services implemented by the game.
 
-## Remaining package-only test
+## Q9 shortcut test
 
-Q9 qj removes search focus and registers game shortcuts. T and K validate delivery of T and Shift+T. M and X test an unverified key code of 1 for left-click with and without Shift. S tests a standalone Shift binding. Test 6 counts registered callbacks only. If T and K work but M and X do not, that rules out the tested mapping under these conditions. It does not rule out other game input services. If X fires, check whether it precedes the menu selection handler. If only S fires, establish whether a release is separately observable before relying on it for held state.
+The `qj` probe removed search focus and registered six shortcuts. T and Shift+T were the keyboard controls. Code 1 was a candidate left-click binding, tested with and without Shift. The remaining registrations checked Shift alone with both modifier masks.
 
-## Q9 result and next source
+The display showed `Test 6` and then `TK`. Both keyboard controls fired. Neither mouse binding produced a marker, and no separate Shift callback was observed. This rules out the tested mapping under those conditions.
 
-The reported 6 and TK indicate six registrations and both keyboard controls. Neither mouse binding produced a marker, and no separate Shift callback was observed. This rules out code 1 in the tested setup. It does not establish that every native input service is inaccessible.
+## Searching the game archive
 
-Use python3 scan_ui.py UI.package to list candidate identifiers and resource IDs from the installed game UI. [SimsEdit](https://simsedit.com/ui-mods/gfx/gfx-intro/) describes this archive. The scanner reads the index and Scaleform resources only. Results include unrelated names and shared code, so verify promising identifiers against the relevant decompiled widget before proposing a change. The scanner is a development tool and never runs in game.
+Use `python3 scan_ui.py UI.package` to list candidate identifiers and resource IDs from the installed game UI. [SimsEdit](https://simsedit.com/ui-mods/gfx/gfx-intro/) describes this archive. The scanner reads the index and Scaleform resources only. Results include unrelated names and shared code, so verify promising identifiers against the relevant decompiled widget before proposing a change. The scanner is a development tool and never runs in game.
 
 ## Installed UI archive findings
 
@@ -38,6 +51,7 @@ The supplied UI.package has SHA-256 2af3ae3b74571293c3472a5434404b6d6c22c2bd58db
 
 From the repository root with FFDec unpacked and a JDK (tested with Java 25), use Bash. The pipe carries binary data.
 
+    mkdir -p build
     python3 scan_ui.py UI.package
     python3 scan_ui.py --abc UI.package | java -Xmx1g -cp 'tools/ffdec/ffdec.jar:tools/ffdec/lib/*' tools/InspectInput.java > build/modifier-hits.txt
 
